@@ -115,6 +115,10 @@ export function LuxuryShaderBackdrop({ theme, slideIndex }: LuxuryShaderBackdrop
     const el = hostRef.current;
     if (!el) return;
 
+    // On mobile/touch devices, skip the 2nd WebGL context so the 3D watch runs at locked 60 FPS
+    const isMobile = window.matchMedia('(max-width: 1024px), (pointer: coarse)').matches;
+    if (isMobile) return;
+
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let renderer: THREE.WebGLRenderer;
     try {
@@ -123,7 +127,7 @@ export function LuxuryShaderBackdrop({ theme, slideIndex }: LuxuryShaderBackdrop
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(1);
     renderer.setSize(window.innerWidth, window.innerHeight);
     el.appendChild(renderer.domElement);
 

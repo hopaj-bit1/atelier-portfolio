@@ -30,7 +30,7 @@ export interface WatchFinish {
 export const WATCH_FINISHES: WatchFinish[] = [
   {
     id: 'champagne',
-    name: 'Шампанское золото',
+    name: 'Золото',
     swatch: '#D8B77C',
     alloyColor: '#DAB980',
     alloyRoughness: 0.20,

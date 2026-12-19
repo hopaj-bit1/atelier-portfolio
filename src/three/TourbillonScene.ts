@@ -380,6 +380,8 @@ export class TourbillonScene {
   private allowDrag = false;
   private reducedMotion = false;
 
+  private isMobile = false;
+
   private rafId = 0;
   private clock = new THREE.Clock();
   private resizeObserver: ResizeObserver;
@@ -393,16 +395,18 @@ export class TourbillonScene {
     this.container = container;
     this.allowDrag = allowDrag;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.isMobile = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
 
-    const width = Math.max(container.clientWidth, 320);
-    const height = Math.max(container.clientHeight, 320);
+    const width = Math.max(container.clientWidth, 300);
+    const height = Math.max(container.clientHeight, 300);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
-      powerPreference: 'high-performance',
+      powerPreference: this.isMobile ? 'default' : 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const maxDpr = this.isMobile ? 1.35 : 1.75;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
@@ -572,7 +576,10 @@ export class TourbillonScene {
       new THREE.Vector2(1.24, -0.28),
       new THREE.Vector2(1.24, -0.38),
     ];
-    const backBezelGeo = new THREE.LatheGeometry(backProfile, 96);
+    const radialSegs = this.isMobile ? 48 : 84;
+    const curveSegs = this.isMobile ? 36 : 64;
+
+    const backBezelGeo = new THREE.LatheGeometry(backProfile, radialSegs);
     backBezelGeo.rotateX(Math.PI / 2);
     const backBezel = new THREE.Mesh(backBezelGeo, this.alloyMat);
     this.layerBack.add(backBezel);
@@ -648,7 +655,7 @@ export class TourbillonScene {
       new THREE.Vector2(1.44, 0.22),
       new THREE.Vector2(1.44, -0.26),
     ];
-    const caseGeo = new THREE.LatheGeometry(caseProfile, 96);
+    const caseGeo = new THREE.LatheGeometry(caseProfile, radialSegs);
     caseGeo.rotateX(Math.PI / 2);
     const caseMesh = new THREE.Mesh(caseGeo, this.alloyMat);
     this.layerCase.add(caseMesh);
@@ -770,7 +777,7 @@ export class TourbillonScene {
         bevelThickness: 0.015,
         bevelSize: 0.015,
         bevelSegments: 2,
-        curveSegments: 64,
+        curveSegments: curveSegs,
       }),
       movementPlateMat
     );
@@ -868,7 +875,7 @@ export class TourbillonScene {
     dialCutout.absarc(0, -0.54, 0.36, 0, Math.PI * 2, true);
     dialShape.holes.push(dialCutout);
 
-    const dialGeo = new THREE.ShapeGeometry(dialShape, 84);
+    const dialGeo = new THREE.ShapeGeometry(dialShape, radialSegs);
     // Normalize UVs cleanly into [0..1] matching our 1024x1024 sunray dial texture
     const posAttr = dialGeo.attributes.position;
     const uvs = new Float32Array(posAttr.count * 2);
@@ -888,7 +895,7 @@ export class TourbillonScene {
         bevelThickness: 0.008,
         bevelSize: 0.008,
         bevelSegments: 2,
-        curveSegments: 84,
+        curveSegments: radialSegs,
       }),
       this.alloyMat
     );
@@ -936,7 +943,7 @@ export class TourbillonScene {
       new THREE.Vector2(1.42, 0.27),
       new THREE.Vector2(1.39, 0.14),
     ];
-    const rehautGeo = new THREE.LatheGeometry(rehautProfile, 84);
+    const rehautGeo = new THREE.LatheGeometry(rehautProfile, radialSegs);
     rehautGeo.rotateX(Math.PI / 2);
     const rehaut = new THREE.Mesh(rehautGeo, this.alloyMat);
     this.layerDial.add(rehaut);
@@ -992,7 +999,7 @@ export class TourbillonScene {
       new THREE.Vector2(1.43, 0.34),
       new THREE.Vector2(1.41, 0.20),
     ];
-    const bezelGeo = new THREE.LatheGeometry(bezelProfile, 96);
+    const bezelGeo = new THREE.LatheGeometry(bezelProfile, radialSegs);
     bezelGeo.rotateX(Math.PI / 2);
     const bezelMesh = new THREE.Mesh(bezelGeo, this.alloyPolishedMat);
     this.layerBezel.add(bezelMesh);
@@ -1008,7 +1015,7 @@ export class TourbillonScene {
       const y = 0.34 + Math.cos(t * Math.PI * 0.5) * 0.14;
       domePts.push(new THREE.Vector2(r, y));
     }
-    const crystalGeo = new THREE.LatheGeometry(domePts, 80);
+    const crystalGeo = new THREE.LatheGeometry(domePts, radialSegs);
     crystalGeo.rotateX(Math.PI / 2);
     const crystalMat = new THREE.MeshPhysicalMaterial({
       color: '#FFFDF8',
@@ -1145,6 +1152,7 @@ export class TourbillonScene {
 
   private animate = () => {
     this.rafId = requestAnimationFrame(this.animate);
+    if (document.hidden) return;
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const t = this.clock.elapsedTime;
 
