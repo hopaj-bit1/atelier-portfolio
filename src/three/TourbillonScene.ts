@@ -467,8 +467,10 @@ export class TourbillonScene {
     window.addEventListener('pointermove', this.onWindowPointerMove, { passive: true });
     if (allowDrag) {
       this.renderer.domElement.style.cursor = 'grab';
+      this.renderer.domElement.style.touchAction = 'none';
       this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
       window.addEventListener('pointerup', this.onPointerUp);
+      window.addEventListener('pointercancel', this.onPointerUp);
     }
 
     this.animate();
@@ -1120,6 +1122,11 @@ export class TourbillonScene {
     this.lastDragX = e.clientX;
     this.lastDragY = e.clientY;
     this.renderer.domElement.style.cursor = 'grabbing';
+    try {
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if synthetic event
+    }
   };
 
   private onPointerUp = () => {
@@ -1211,6 +1218,7 @@ export class TourbillonScene {
     if (this.allowDrag) {
       this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
       window.removeEventListener('pointerup', this.onPointerUp);
+      window.removeEventListener('pointercancel', this.onPointerUp);
     }
     this.envTex.dispose();
     if (this.dialTex) this.dialTex.dispose();

@@ -46,7 +46,7 @@ export function App() {
   const [coffeeId, setCoffeeId] = useState(COFFEE_PROFILES[0].id);
 
   const wheelLockRef = useRef(0);
-  const touchStartXRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const totalSlides = PORTFOLIO_SLIDES.length;
 
   useEffect(() => {
@@ -179,14 +179,23 @@ export function App() {
       : slide.imageAlt;
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartXRef.current = e.touches[0].clientX;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.watch-3d-frame, .timepiece-canvas')) {
+      touchStartRef.current = null;
+      return;
+    }
+    const t = e.touches[0];
+    touchStartRef.current = { x: t.clientX, y: t.clientY };
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartXRef.current === null) return;
-    const dx = e.changedTouches[0].clientX - touchStartXRef.current;
-    touchStartXRef.current = null;
-    if (Math.abs(dx) > 56) {
+    if (!touchStartRef.current) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStartRef.current.x;
+    const dy = t.clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+    // Only flip pages on intentional horizontal swipe (never during vertical scroll or 3D watch drag)
+    if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
       if (dx < 0) goNext();
       else goPrev();
     }
@@ -497,7 +506,12 @@ export function App() {
               {/* RIGHT VISUAL / 3D HERO STAGE */}
               <div className="slide-visual">
                 {slide.id === 'watches' ? (
-                  <div className="watch-3d-frame">
+                  <div
+                    className="watch-3d-frame"
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onTouchMove={(e) => e.stopPropagation()}
+                    onTouchEnd={(e) => e.stopPropagation()}
+                  >
                     <div className="watch-halo" aria-hidden="true" />
                     <div className="watch-ring" aria-hidden="true" />
                     <TimepieceCanvas
@@ -508,7 +522,7 @@ export function App() {
                       resetSignal={watchResetCount}
                       className="watch-canvas"
                     />
-                    <span className="drag-hint">Потяните мышью, чтобы вращать 3D-часы</span>
+                    <span className="drag-hint">Вращайте 3D-часы мышью или пальцем</span>
                   </div>
                 ) : (
                   <div className="photo-showcase-frame">
