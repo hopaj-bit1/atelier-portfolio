@@ -853,6 +853,12 @@ html[data-theme='ivory'] .photo-showcase-frame {
 
   .watch-3d-frame {
     height: 315px;
+    contain: layout paint;
+  }
+
+  .watch-halo,
+  .watch-ring::after {
+    display: none;
   }
 
   .photo-showcase-frame {

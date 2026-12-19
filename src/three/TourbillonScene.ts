@@ -214,7 +214,8 @@ function createGearGeometry(
   outerR: number,
   teeth: number,
   toothDepth: number,
-  thickness: number
+  thickness: number,
+  detailed = true
 ): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
   const step = (Math.PI * 2) / teeth;
@@ -240,11 +241,11 @@ function createGearGeometry(
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thickness,
-    bevelEnabled: true,
+    bevelEnabled: detailed,
     bevelThickness: 0.008,
     bevelSize: 0.008,
-    bevelSegments: 2,
-    curveSegments: 24,
+    bevelSegments: detailed ? 2 : 1,
+    curveSegments: detailed ? 20 : 10,
   });
   geo.center();
   return geo;
@@ -403,11 +404,11 @@ export class TourbillonScene {
     const height = Math.max(container.clientHeight, 300);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !this.isMobile,
       alpha: true,
       powerPreference: this.isMobile ? 'default' : 'high-performance',
     });
-    const maxDpr = this.isMobile ? 1.2 : 1.75;
+    const maxDpr = this.isMobile ? 1.35 : 1.75;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -422,25 +423,34 @@ export class TourbillonScene {
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
     this.camera.position.set(0, 0, this.current.camZ);
 
-    // Studio light rig (warm ivory key + muted amber rim + balanced left/back fill for 360° inspection)
-    const keyLight = new THREE.DirectionalLight('#FFF6EA', 2.5);
-    keyLight.position.set(4.5, 6.5, 6.5);
-    this.scene.add(keyLight);
+    // On mobile: 1 directional + 1 hemisphere + PMREM cuts fragment ALU cost in half for 60 FPS!
+    if (this.isMobile) {
+      const keyLight = new THREE.DirectionalLight('#FFF6EA', 2.8);
+      keyLight.position.set(4.5, 6.5, 6.5);
+      this.scene.add(keyLight);
 
-    const frontFill = new THREE.DirectionalLight('#F9EBD9', 1.45);
-    frontFill.position.set(-5.0, 2.5, 5.5);
-    this.scene.add(frontFill);
+      const fillLight = new THREE.HemisphereLight('#FDF8F0', '#D4A977', 1.35);
+      this.scene.add(fillLight);
+    } else {
+      const keyLight = new THREE.DirectionalLight('#FFF6EA', 2.5);
+      keyLight.position.set(4.5, 6.5, 6.5);
+      this.scene.add(keyLight);
 
-    const amberRim = new THREE.DirectionalLight('#E8A068', 2.0);
-    amberRim.position.set(-4.5, 2.0, -5.5);
-    this.scene.add(amberRim);
+      const frontFill = new THREE.DirectionalLight('#F9EBD9', 1.45);
+      frontFill.position.set(-5.0, 2.5, 5.5);
+      this.scene.add(frontFill);
 
-    const backGoldFill = new THREE.DirectionalLight('#FFEAD0', 1.35);
-    backGoldFill.position.set(4.0, -2.5, -5.5);
-    this.scene.add(backGoldFill);
+      const amberRim = new THREE.DirectionalLight('#E8A068', 2.0);
+      amberRim.position.set(-4.5, 2.0, -5.5);
+      this.scene.add(amberRim);
 
-    const fillLight = new THREE.HemisphereLight('#FDF8F0', '#C9A276', 0.95);
-    this.scene.add(fillLight);
+      const backGoldFill = new THREE.DirectionalLight('#FFEAD0', 1.35);
+      backGoldFill.position.set(4.0, -2.5, -5.5);
+      this.scene.add(backGoldFill);
+
+      const fillLight = new THREE.HemisphereLight('#FDF8F0', '#C9A276', 0.95);
+      this.scene.add(fillLight);
+    }
 
     this.rootGroup = new THREE.Group();
     this.watchPivot = new THREE.Group();
@@ -534,7 +544,7 @@ export class TourbillonScene {
     this.strapTexBump = leather.bumpMap;
     this.strapMat = new THREE.MeshStandardMaterial({
       map: this.strapTexMap,
-      bumpMap: this.strapTexBump,
+      bumpMap: this.isMobile ? null : this.strapTexBump,
       bumpScale: 0.018,
       roughness: cfg.strapRoughness,
       metalness: 0.04,
@@ -599,40 +609,51 @@ export class TourbillonScene {
       new THREE.Vector2(1.24, -0.28),
       new THREE.Vector2(1.24, -0.38),
     ];
-    const radialSegs = this.isMobile ? 48 : 84;
-    const curveSegs = this.isMobile ? 36 : 64;
+    const radialSegs = this.isMobile ? 32 : 84;
+    const curveSegs = this.isMobile ? 20 : 64;
 
     const backBezelGeo = new THREE.LatheGeometry(backProfile, radialSegs);
     backBezelGeo.rotateX(Math.PI / 2);
     const backBezel = new THREE.Mesh(backBezelGeo, this.alloyMat);
     this.layerBack.add(backBezel);
 
-    // 6 precision watchmaker caseback wrench notches around rear rim
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const notch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.04), this.alloyPolishedMat);
-      notch.position.set(Math.cos(a) * 1.44, Math.sin(a) * 1.44, -0.385);
-      notch.rotation.z = a;
-      this.layerBack.add(notch);
+    // 6 precision watchmaker caseback wrench notches around rear rim (desktop only to save mobile draw calls)
+    if (!this.isMobile) {
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const notch = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.04), this.alloyPolishedMat);
+        notch.position.set(Math.cos(a) * 1.44, Math.sin(a) * 1.44, -0.385);
+        notch.rotation.z = a;
+        this.layerBack.add(notch);
+      }
     }
 
-    // Crystal-clear optical exhibition window (no grey transmission artifact on alpha canvas!)
-    const backGlass = new THREE.Mesh(
-      new THREE.CircleGeometry(1.25, 72),
-      new THREE.MeshPhysicalMaterial({
-        color: '#FFF7EB',
-        roughness: 0.03,
-        metalness: 0.08,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
-        reflectivity: 1.0,
-        envMapIntensity: 2.1,
-        transparent: true,
-        opacity: 0.15,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      })
-    );
+    // Crystal-clear optical exhibition window (lightweight StandardMaterial on mobile, zero heavy clearcoat overdraw)
+    const backGlassMat = this.isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: '#FFF7EB',
+          roughness: 0.08,
+          metalness: 0.12,
+          envMapIntensity: 1.8,
+          transparent: true,
+          opacity: 0.14,
+          depthWrite: false,
+          side: THREE.BackSide,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: '#FFF7EB',
+          roughness: 0.03,
+          metalness: 0.08,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          reflectivity: 1.0,
+          envMapIntensity: 2.1,
+          transparent: true,
+          opacity: 0.15,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+    const backGlass = new THREE.Mesh(new THREE.CircleGeometry(1.25, radialSegs), backGlassMat);
     backGlass.position.z = -0.36;
     this.layerBack.add(backGlass);
 
@@ -693,10 +714,11 @@ export class TourbillonScene {
 
     const lugGeo = new THREE.ExtrudeGeometry(lugShape, {
       depth: 0.26,
-      bevelEnabled: true,
+      bevelEnabled: !this.isMobile,
       bevelThickness: 0.04,
       bevelSize: 0.03,
-      bevelSegments: 3,
+      bevelSegments: this.isMobile ? 1 : 3,
+      curveSegments: this.isMobile ? 8 : 16,
     });
     lugGeo.center();
 
@@ -726,14 +748,16 @@ export class TourbillonScene {
     crownBody.position.x = 0.09;
     crownGroup.add(crownBody);
 
-    // 18 fluted ridges around crown
-    const ridgeGeo = new THREE.BoxGeometry(0.21, 0.024, 0.032);
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      const ridge = new THREE.Mesh(ridgeGeo, this.alloyPolishedMat);
-      ridge.position.set(0.09, Math.cos(a) * 0.24, Math.sin(a) * 0.24);
-      ridge.rotation.x = a;
-      crownGroup.add(ridge);
+    // 18 fluted ridges around crown (desktop only — saves 18 draw calls on mobile!)
+    if (!this.isMobile) {
+      const ridgeGeo = new THREE.BoxGeometry(0.21, 0.024, 0.032);
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2;
+        const ridge = new THREE.Mesh(ridgeGeo, this.alloyPolishedMat);
+        ridge.position.set(0.09, Math.cos(a) * 0.24, Math.sin(a) * 0.24);
+        ridge.rotation.x = a;
+        crownGroup.add(ridge);
+      }
     }
 
     const cabochon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), amberGoldMat);
@@ -742,10 +766,10 @@ export class TourbillonScene {
     crownGroup.add(cabochon);
     this.layerCase.add(crownGroup);
 
-    // Sculpted arched leather straps (upper & lower)
+    // Sculpted arched leather straps (upper & lower — 5 smooth segments on mobile to save 18 draw calls!)
     const buildStrapHalf = (sign: 1 | -1) => {
       const strapGroup = new THREE.Group();
-      const segs = 14;
+      const segs = this.isMobile ? 5 : 14;
       const strapLength = 2.45;
       for (let i = 0; i < segs; i++) {
         const t = i / (segs - 1);
@@ -825,15 +849,16 @@ export class TourbillonScene {
     this.layerMovement.add(tourbFloor);
 
     // Meshing precision golden gears
-    this.gearMain = new THREE.Mesh(createGearGeometry(0.24, 0.62, 32, 0.06, 0.045), brassGearMat);
+    const detailed = !this.isMobile;
+    this.gearMain = new THREE.Mesh(createGearGeometry(0.24, 0.62, detailed ? 32 : 20, 0.06, 0.045, detailed), brassGearMat);
     this.gearMain.position.set(-0.34, 0.34, 0.01);
     this.layerMovement.add(this.gearMain);
 
-    this.gearMid = new THREE.Mesh(createGearGeometry(0.16, 0.44, 24, 0.05, 0.042), amberGoldMat);
+    this.gearMid = new THREE.Mesh(createGearGeometry(0.16, 0.44, detailed ? 24 : 16, 0.05, 0.042, detailed), amberGoldMat);
     this.gearMid.position.set(0.42, 0.26, 0.02);
     this.layerMovement.add(this.gearMid);
 
-    this.gearEscape = new THREE.Mesh(createGearGeometry(0.12, 0.32, 18, 0.045, 0.038), steelMat);
+    this.gearEscape = new THREE.Mesh(createGearGeometry(0.12, 0.32, detailed ? 18 : 12, 0.045, 0.038, detailed), steelMat);
     this.gearEscape.position.set(0.28, -0.22, 0.025);
     this.layerMovement.add(this.gearEscape);
 
@@ -880,12 +905,14 @@ export class TourbillonScene {
     const balBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.026, 0.018), steelMat);
     this.balanceWheel.add(balBar);
 
-    // Golden balance weights around rim
-    for (let w = 0; w < 8; w++) {
-      const a = (w / 8) * Math.PI * 2;
-      const screw = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), this.alloyPolishedMat);
-      screw.position.set(Math.cos(a) * 0.26, Math.sin(a) * 0.26, 0);
-      this.balanceWheel.add(screw);
+    // Golden balance weights around rim (desktop only — saves 8 tiny draw calls on mobile!)
+    if (!this.isMobile) {
+      for (let w = 0; w < 8; w++) {
+        const a = (w / 8) * Math.PI * 2;
+        const screw = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), this.alloyPolishedMat);
+        screw.position.set(Math.cos(a) * 0.26, Math.sin(a) * 0.26, 0);
+        this.balanceWheel.add(screw);
+      }
     }
 
     // Center ruby jewel of tourbillon
@@ -1048,7 +1075,7 @@ export class TourbillonScene {
     // LAYER 5: DOMED ANTI-REFLECTIVE SAPPHIRE CRYSTAL (CRYSTAL-CLEAR OPTICAL GLASS)
     // =========================================================================
     const domePts: THREE.Vector2[] = [];
-    const domeSteps = 22;
+    const domeSteps = this.isMobile ? 10 : 22;
     for (let i = 0; i <= domeSteps; i++) {
       const t = i / domeSteps;
       const r = t * 1.44;
@@ -1057,25 +1084,36 @@ export class TourbillonScene {
     }
     const crystalGeo = new THREE.LatheGeometry(domePts, radialSegs);
     crystalGeo.rotateX(Math.PI / 2);
-    const crystalMat = new THREE.MeshPhysicalMaterial({
-      color: '#FFFDF8',
-      roughness: 0.02,
-      metalness: 0.08,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      reflectivity: 1.0,
-      envMapIntensity: 2.3,
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
+    const crystalMat = this.isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: '#FFFDF8',
+          roughness: 0.06,
+          metalness: 0.12,
+          envMapIntensity: 1.9,
+          transparent: true,
+          opacity: 0.15,
+          depthWrite: false,
+          side: THREE.FrontSide,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: '#FFFDF8',
+          roughness: 0.02,
+          metalness: 0.08,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          reflectivity: 1.0,
+          envMapIntensity: 2.3,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
     const crystalMesh = new THREE.Mesh(crystalGeo, crystalMat);
     this.layerCrystal.add(crystalMesh);
 
     // Fine chamfered champagne-gold sapphire gasket rim so the floating lens reads sharply
     const crystalRim = new THREE.Mesh(
-      new THREE.TorusGeometry(1.44, 0.024, 16, 84),
+      new THREE.TorusGeometry(1.44, 0.024, this.isMobile ? 10 : 16, radialSegs),
       this.alloyPolishedMat
     );
     crystalRim.position.z = 0.34;
