@@ -344,7 +344,8 @@ export class TourbillonScene {
   private gearMain!: THREE.Mesh;
   private gearMid!: THREE.Mesh;
   private gearEscape!: THREE.Mesh;
-  private rotorRing!: THREE.Mesh;
+  private crownGroup!: THREE.Group;
+  private crownHitMesh!: THREE.Mesh;
   private handHour!: THREE.Group;
   private handMinute!: THREE.Group;
   private handSecond!: THREE.Group;
@@ -375,9 +376,19 @@ export class TourbillonScene {
   private pointerY = 0;
   private dragRotX = 0;
   private dragRotY = 0;
+  private smoothDragX = 0;
+  private smoothDragY = 0;
   private dragVelX = 0;
   private dragVelY = 0;
   private isDragging = false;
+  private isWindingCrown = false;
+  private crownPull = 0;
+  private crownSpin = 0;
+  private crownSpinTarget = 0;
+  private timeOffsetMinutes = 0;
+  private smoothTimeMinutes = 0;
+  private raycaster = new THREE.Raycaster();
+  private pointerNdc = new THREE.Vector2();
   private lastDragX = 0;
   private lastDragY = 0;
   private allowDrag = false;
@@ -404,12 +415,11 @@ export class TourbillonScene {
     const height = Math.max(container.clientHeight, 300);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isMobile,
+      antialias: true,
       alpha: true,
-      powerPreference: this.isMobile ? 'default' : 'high-performance',
+      powerPreference: 'high-performance',
     });
-    const maxDpr = this.isMobile ? 1.35 : 1.75;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
@@ -423,34 +433,21 @@ export class TourbillonScene {
     this.camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
     this.camera.position.set(0, 0, this.current.camZ);
 
-    // On mobile: 1 directional + 1 hemisphere + PMREM cuts fragment ALU cost in half for 60 FPS!
-    if (this.isMobile) {
-      const keyLight = new THREE.DirectionalLight('#FFF6EA', 2.8);
-      keyLight.position.set(4.5, 6.5, 6.5);
-      this.scene.add(keyLight);
+    // Balanced studio light rig for crisp 360° golden reflections on all devices
+    const keyLight = new THREE.DirectionalLight('#FFF6EA', 2.5);
+    keyLight.position.set(4.5, 6.5, 6.5);
+    this.scene.add(keyLight);
 
-      const fillLight = new THREE.HemisphereLight('#FDF8F0', '#D4A977', 1.35);
-      this.scene.add(fillLight);
-    } else {
-      const keyLight = new THREE.DirectionalLight('#FFF6EA', 2.5);
-      keyLight.position.set(4.5, 6.5, 6.5);
-      this.scene.add(keyLight);
+    const frontFill = new THREE.DirectionalLight('#F9EBD9', 1.45);
+    frontFill.position.set(-5.0, 2.5, 5.5);
+    this.scene.add(frontFill);
 
-      const frontFill = new THREE.DirectionalLight('#F9EBD9', 1.45);
-      frontFill.position.set(-5.0, 2.5, 5.5);
-      this.scene.add(frontFill);
+    const amberRim = new THREE.DirectionalLight('#E8A068', 2.0);
+    amberRim.position.set(-4.5, 2.0, -5.5);
+    this.scene.add(amberRim);
 
-      const amberRim = new THREE.DirectionalLight('#E8A068', 2.0);
-      amberRim.position.set(-4.5, 2.0, -5.5);
-      this.scene.add(amberRim);
-
-      const backGoldFill = new THREE.DirectionalLight('#FFEAD0', 1.35);
-      backGoldFill.position.set(4.0, -2.5, -5.5);
-      this.scene.add(backGoldFill);
-
-      const fillLight = new THREE.HemisphereLight('#FDF8F0', '#C9A276', 0.95);
-      this.scene.add(fillLight);
-    }
+    const fillLight = new THREE.HemisphereLight('#FDF8F0', '#C9A276', 1.0);
+    this.scene.add(fillLight);
 
     this.rootGroup = new THREE.Group();
     this.watchPivot = new THREE.Group();
@@ -529,8 +526,8 @@ export class TourbillonScene {
           envMapIntensity: 1.55,
         });
 
-    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent, this.isMobile ? 512 : 1024);
-    this.dialTex.anisotropy = this.isMobile ? 2 : 8;
+    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent, 1024);
+    this.dialTex.anisotropy = this.isMobile ? 4 : 8;
     this.dialMat = new THREE.MeshStandardMaterial({
       map: this.dialTex,
       roughness: 0.36,
@@ -544,7 +541,7 @@ export class TourbillonScene {
     this.strapTexBump = leather.bumpMap;
     this.strapMat = new THREE.MeshStandardMaterial({
       map: this.strapTexMap,
-      bumpMap: this.isMobile ? null : this.strapTexBump,
+      bumpMap: this.strapTexBump,
       bumpScale: 0.018,
       roughness: cfg.strapRoughness,
       metalness: 0.04,
@@ -609,8 +606,8 @@ export class TourbillonScene {
       new THREE.Vector2(1.24, -0.28),
       new THREE.Vector2(1.24, -0.38),
     ];
-    const radialSegs = this.isMobile ? 32 : 84;
-    const curveSegs = this.isMobile ? 20 : 64;
+    const radialSegs = this.isMobile ? 64 : 84;
+    const curveSegs = this.isMobile ? 48 : 64;
 
     const backBezelGeo = new THREE.LatheGeometry(backProfile, radialSegs);
     backBezelGeo.rotateX(Math.PI / 2);
@@ -657,34 +654,21 @@ export class TourbillonScene {
     backGlass.position.z = -0.36;
     this.layerBack.add(backGlass);
 
-    // Rear decorative movement bridge + golden oscillating rotor visible through caseback
-    const rearBridge = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.24, 0.05), movementPlateMat);
-    rearBridge.position.set(0, 0.0, -0.23);
-    rearBridge.rotation.z = 0.22;
-    this.layerBack.add(rearBridge);
-
-    const rearCenterHub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.09, 32), this.alloyPolishedMat);
-    rearCenterHub.rotation.x = Math.PI / 2;
-    rearCenterHub.position.z = -0.26;
-    this.layerBack.add(rearCenterHub);
-
-    const rotorShape = new THREE.Shape();
-    rotorShape.absarc(0, 0, 1.22, Math.PI * 0.08, Math.PI * 0.92, false);
-    rotorShape.lineTo(Math.cos(Math.PI * 0.92) * 0.78, Math.sin(Math.PI * 0.92) * 0.78);
-    rotorShape.absarc(0, 0, 0.78, Math.PI * 0.92, Math.PI * 0.08, true);
-    rotorShape.closePath();
-    this.rotorRing = new THREE.Mesh(
-      new THREE.ExtrudeGeometry(rotorShape, {
-        depth: 0.055,
-        bevelEnabled: true,
-        bevelThickness: 0.012,
-        bevelSize: 0.012,
-        bevelSegments: 2,
-      }),
-      amberGoldMat
+    // Clean solid concentric golden caseback medallion (no swinging rotor)
+    const rearRingOuter = new THREE.Mesh(
+      new THREE.TorusGeometry(0.92, 0.025, 12, radialSegs),
+      this.alloyPolishedMat
     );
-    this.rotorRing.position.z = -0.31;
-    this.layerBack.add(this.rotorRing);
+    rearRingOuter.position.z = -0.26;
+    this.layerBack.add(rearRingOuter);
+
+    const rearCenterHub = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.28, 0.07, 32),
+      this.alloyPolishedMat
+    );
+    rearCenterHub.rotation.x = Math.PI / 2;
+    rearCenterHub.position.z = -0.25;
+    this.layerBack.add(rearCenterHub);
 
     // =========================================================================
     // LAYER 1: WATERTIGHT CLOSED SCULPTED CASE MIDDLE + LUGS + CROWN + STRAPS
@@ -714,11 +698,11 @@ export class TourbillonScene {
 
     const lugGeo = new THREE.ExtrudeGeometry(lugShape, {
       depth: 0.26,
-      bevelEnabled: !this.isMobile,
+      bevelEnabled: true,
       bevelThickness: 0.04,
       bevelSize: 0.03,
-      bevelSegments: this.isMobile ? 1 : 3,
-      curveSegments: this.isMobile ? 8 : 16,
+      bevelSegments: this.isMobile ? 2 : 3,
+      curveSegments: 16,
     });
     lugGeo.center();
 
@@ -736,40 +720,48 @@ export class TourbillonScene {
       this.layerCase.add(lug);
     }
 
-    // Fluted winding crown at 3 o'clock + warm amber cabochon
-    const crownGroup = new THREE.Group();
-    crownGroup.position.set(1.78, 0, 0.0);
-    const crownTube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.18, 24), this.alloyMat);
+    // Interactive fluted winding crown at 3 o'clock + warm amber cabochon (drag to set watch time!)
+    this.crownGroup = new THREE.Group();
+    this.crownGroup.position.set(1.78, 0, 0.0);
+    const crownTube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.24, 24), this.alloyMat);
     crownTube.rotation.z = Math.PI / 2;
-    crownGroup.add(crownTube);
+    crownTube.position.x = -0.02;
+    this.crownGroup.add(crownTube);
 
     const crownBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.23, 0.22, 32), this.alloyPolishedMat);
     crownBody.rotation.z = Math.PI / 2;
     crownBody.position.x = 0.09;
-    crownGroup.add(crownBody);
+    this.crownGroup.add(crownBody);
 
-    // 18 fluted ridges around crown (desktop only — saves 18 draw calls on mobile!)
-    if (!this.isMobile) {
-      const ridgeGeo = new THREE.BoxGeometry(0.21, 0.024, 0.032);
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2;
-        const ridge = new THREE.Mesh(ridgeGeo, this.alloyPolishedMat);
-        ridge.position.set(0.09, Math.cos(a) * 0.24, Math.sin(a) * 0.24);
-        ridge.rotation.x = a;
-        crownGroup.add(ridge);
-      }
+    // Fluted ridges around crown
+    const ridgeCount = this.isMobile ? 14 : 18;
+    const ridgeGeo = new THREE.BoxGeometry(0.21, 0.024, 0.032);
+    for (let i = 0; i < ridgeCount; i++) {
+      const a = (i / ridgeCount) * Math.PI * 2;
+      const ridge = new THREE.Mesh(ridgeGeo, this.alloyPolishedMat);
+      ridge.position.set(0.09, Math.cos(a) * 0.24, Math.sin(a) * 0.24);
+      ridge.rotation.x = a;
+      this.crownGroup.add(ridge);
     }
 
     const cabochon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), amberGoldMat);
     cabochon.scale.set(0.45, 1, 1);
     cabochon.position.x = 0.20;
-    crownGroup.add(cabochon);
-    this.layerCase.add(crownGroup);
+    this.crownGroup.add(cabochon);
 
-    // Sculpted arched leather straps (upper & lower — 5 smooth segments on mobile to save 18 draw calls!)
+    // Generous invisible hit collider so grabbing the winding crown on mouse & mobile is effortless
+    this.crownHitMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.44, 12, 12),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    this.crownHitMesh.position.set(0.10, 0, 0);
+    this.crownGroup.add(this.crownHitMesh);
+    this.layerCase.add(this.crownGroup);
+
+    // Sculpted arched leather straps (upper & lower)
     const buildStrapHalf = (sign: 1 | -1) => {
       const strapGroup = new THREE.Group();
-      const segs = this.isMobile ? 5 : 14;
+      const segs = this.isMobile ? 10 : 14;
       const strapLength = 2.45;
       for (let i = 0; i < segs; i++) {
         const t = i / (segs - 1);
@@ -849,16 +841,15 @@ export class TourbillonScene {
     this.layerMovement.add(tourbFloor);
 
     // Meshing precision golden gears
-    const detailed = !this.isMobile;
-    this.gearMain = new THREE.Mesh(createGearGeometry(0.24, 0.62, detailed ? 32 : 20, 0.06, 0.045, detailed), brassGearMat);
+    this.gearMain = new THREE.Mesh(createGearGeometry(0.24, 0.62, 28, 0.06, 0.045, true), brassGearMat);
     this.gearMain.position.set(-0.34, 0.34, 0.01);
     this.layerMovement.add(this.gearMain);
 
-    this.gearMid = new THREE.Mesh(createGearGeometry(0.16, 0.44, detailed ? 24 : 16, 0.05, 0.042, detailed), amberGoldMat);
+    this.gearMid = new THREE.Mesh(createGearGeometry(0.16, 0.44, 22, 0.05, 0.042, true), amberGoldMat);
     this.gearMid.position.set(0.42, 0.26, 0.02);
     this.layerMovement.add(this.gearMid);
 
-    this.gearEscape = new THREE.Mesh(createGearGeometry(0.12, 0.32, detailed ? 18 : 12, 0.045, 0.038, detailed), steelMat);
+    this.gearEscape = new THREE.Mesh(createGearGeometry(0.12, 0.32, 16, 0.045, 0.038, true), steelMat);
     this.gearEscape.position.set(0.28, -0.22, 0.025);
     this.layerMovement.add(this.gearEscape);
 
@@ -1163,8 +1154,8 @@ export class TourbillonScene {
     this.alloyPolishedMat.roughness = Math.max(0.08, cfg.alloyRoughness - 0.1);
 
     if (this.dialTex) this.dialTex.dispose();
-    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent, this.isMobile ? 512 : 1024);
-    this.dialTex.anisotropy = this.isMobile ? 2 : 8;
+    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent, 1024);
+    this.dialTex.anisotropy = this.isMobile ? 4 : 8;
     this.dialMat.map = this.dialTex;
     this.dialMat.needsUpdate = true;
 
@@ -1186,11 +1177,34 @@ export class TourbillonScene {
     this.dragVelY = 0;
   }
 
+  private isHitCrown(e: PointerEvent): boolean {
+    if (!this.crownHitMesh) return false;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    this.pointerNdc.set(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    return this.raycaster.intersectObject(this.crownHitMesh, false).length > 0;
+  }
+
   private onWindowPointerMove = (e: PointerEvent) => {
     const nx = (e.clientX / window.innerWidth) * 2 - 1;
     const ny = (e.clientY / window.innerHeight) * 2 - 1;
     this.pointerX = nx;
     this.pointerY = ny;
+
+    if (this.isWindingCrown) {
+      const dx = e.clientX - this.lastDragX;
+      const dy = e.clientY - this.lastDragY;
+      this.lastDragX = e.clientX;
+      this.lastDragY = e.clientY;
+      const delta = Math.abs(dy) >= Math.abs(dx) ? -dy : dx;
+      this.crownSpinTarget += delta * 0.075;
+      this.timeOffsetMinutes += delta * 0.9;
+      return;
+    }
 
     if (this.isDragging) {
       const dx = e.clientX - this.lastDragX;
@@ -1201,14 +1215,21 @@ export class TourbillonScene {
       this.dragVelX = dy * 0.007;
       this.dragRotY += this.dragVelY;
       this.dragRotX = THREE.MathUtils.clamp(this.dragRotX + this.dragVelX, -0.85, 0.85);
+    } else if (this.allowDrag && !this.isMobile) {
+      this.renderer.domElement.style.cursor = this.isHitCrown(e) ? 'ns-resize' : 'grab';
     }
   };
 
   private onPointerDown = (e: PointerEvent) => {
-    this.isDragging = true;
     this.lastDragX = e.clientX;
     this.lastDragY = e.clientY;
-    this.renderer.domElement.style.cursor = 'grabbing';
+    if (this.isHitCrown(e)) {
+      this.isWindingCrown = true;
+      this.renderer.domElement.style.cursor = 'ns-resize';
+    } else {
+      this.isDragging = true;
+      this.renderer.domElement.style.cursor = 'grabbing';
+    }
     try {
       this.renderer.domElement.setPointerCapture(e.pointerId);
     } catch {
@@ -1217,8 +1238,9 @@ export class TourbillonScene {
   };
 
   private onPointerUp = () => {
-    if (!this.isDragging) return;
+    if (!this.isDragging && !this.isWindingCrown) return;
     this.isDragging = false;
+    this.isWindingCrown = false;
     this.renderer.domElement.style.cursor = 'grab';
   };
 
@@ -1246,13 +1268,16 @@ export class TourbillonScene {
     this.current.camZ = THREE.MathUtils.lerp(this.current.camZ, this.target.camZ, damp);
     this.current.explode = THREE.MathUtils.lerp(this.current.explode, this.target.explode, damp);
 
-    // Subtle drag inertia
+    // Smooth drag inertia + exponential smoothing for buttery mobile finger rotation
     if (!this.isDragging) {
       this.dragRotY += this.dragVelY;
       this.dragRotX = THREE.MathUtils.clamp(this.dragRotX + this.dragVelX, -0.85, 0.85);
-      this.dragVelX *= Math.exp(-4.5 * dt);
-      this.dragVelY *= Math.exp(-4.5 * dt);
+      this.dragVelX *= Math.exp(-5.0 * dt);
+      this.dragVelY *= Math.exp(-5.0 * dt);
     }
+    const dragDamp = this.reducedMotion ? 1.0 : 1 - Math.exp(-14.0 * dt);
+    this.smoothDragX = THREE.MathUtils.lerp(this.smoothDragX, this.dragRotX, dragDamp);
+    this.smoothDragY = THREE.MathUtils.lerp(this.smoothDragY, this.dragRotY, dragDamp);
 
     const floatY = this.reducedMotion ? 0 : Math.sin(t * 1.15) * 0.065;
     const idleSwayY = this.reducedMotion ? 0 : Math.sin(t * 0.55) * 0.06;
@@ -1261,8 +1286,8 @@ export class TourbillonScene {
 
     this.rootGroup.position.set(this.current.posX, this.current.posY + floatY, 0);
     this.watchPivot.rotation.set(
-      this.current.rotX + hoverX + this.dragRotX,
-      this.current.rotY + hoverY + idleSwayY + this.dragRotY,
+      this.current.rotX + hoverX + this.smoothDragX,
+      this.current.rotY + hoverY + idleSwayY + this.smoothDragY,
       this.current.rotZ
     );
     this.camera.position.z = this.current.camZ;
@@ -1277,23 +1302,37 @@ export class TourbillonScene {
     this.layerBezel.position.z = 1.32 * ex;
     this.layerCrystal.position.z = 1.84 * ex;
 
-    // Live mechanical horology animation (real-time clock + spinning tourbillon!)
+    // Smooth crown pull-out, spin, and interactive time setting
+    const crownDamp = this.reducedMotion ? 1.0 : 1 - Math.exp(-12.0 * dt);
+    const targetPull = this.isWindingCrown ? 0.085 : 0.0;
+    this.crownPull = THREE.MathUtils.lerp(this.crownPull, targetPull, crownDamp);
+    this.crownSpin = THREE.MathUtils.lerp(this.crownSpin, this.crownSpinTarget, crownDamp);
+    this.smoothTimeMinutes = THREE.MathUtils.lerp(this.smoothTimeMinutes, this.timeOffsetMinutes, crownDamp);
+
+    if (this.crownGroup) {
+      this.crownGroup.position.x = 1.78 + this.crownPull;
+      this.crownGroup.rotation.x = this.crownSpin;
+    }
+
+    // Live mechanical horology animation (gears also spin in sync when winding crown!)
+    const windGearBoost = this.smoothTimeMinutes * 0.14;
     if (!this.reducedMotion) {
       this.tourbillonCage.rotation.z = -t * 0.48;
       this.balanceWheel.rotation.z = Math.sin(t * 12.5) * 0.65;
-      this.gearMain.rotation.z = t * 0.22;
-      this.gearMid.rotation.z = -t * 0.34;
-      this.gearEscape.rotation.z = t * 0.62;
-      this.rotorRing.rotation.z = Math.sin(t * 0.6) * 0.55;
-      this.dustPoints.rotation.y = t * 0.03;
-      this.dustPoints.position.y = Math.sin(t * 0.4) * 0.12;
+      this.gearMain.rotation.z = t * 0.22 - windGearBoost;
+      this.gearMid.rotation.z = -t * 0.34 + windGearBoost * 1.6;
+      this.gearEscape.rotation.z = t * 0.62 - windGearBoost * 2.2;
+      if (this.dustPoints.visible) {
+        this.dustPoints.rotation.y = t * 0.03;
+        this.dustPoints.position.y = Math.sin(t * 0.4) * 0.12;
+      }
     }
 
-    // Classic horological presentation time (10:10 with live sweeping second hand!)
-    const now = new Date();
-    const sec = now.getSeconds() + now.getMilliseconds() / 1000;
-    this.handHour.rotation.z = -(10.16 / 12) * Math.PI * 2;
-    this.handMinute.rotation.z = -(10 / 60) * Math.PI * 2;
+    // Classic 10:10 presentation time + interactive crown adjustment + live sweeping second hand
+    const totalMinutes = 10 * 60 + 10 + this.smoothTimeMinutes + t / 60;
+    const sec = ((t % 60) + 60) % 60;
+    this.handHour.rotation.z = -(((totalMinutes / 60) % 12) / 12) * Math.PI * 2;
+    this.handMinute.rotation.z = -((totalMinutes % 60) / 60) * Math.PI * 2;
     this.handSecond.rotation.z = -(sec / 60) * Math.PI * 2;
 
     this.renderer.render(this.scene, this.camera);

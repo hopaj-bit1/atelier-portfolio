@@ -524,7 +524,7 @@ export function App() {
                       resetSignal={watchResetCount}
                       className="watch-canvas"
                     />
-                    <span className="drag-hint">Вращайте 3D-часы мышью или пальцем</span>
+                    <span className="drag-hint">Вращайте часы · Покрутите заводную головку для смены времени</span>
                   </div>
                 ) : (
                   <div className="photo-showcase-frame">
