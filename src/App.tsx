@@ -492,15 +492,17 @@ export function App() {
                   </div>
                 )}
 
-                {/* CLEAN HIGHLIGHTS STRIP */}
-                <dl className="slide-highlights">
-                  {slide.highlights.map((h) => (
-                    <div key={h.label}>
-                      <dt>{h.label}</dt>
-                      <dd>{h.value}</dd>
-                    </div>
-                  ))}
-                </dl>
+                {/* CLEAN HIGHLIGHTS STRIP (only when defined) */}
+                {slide.highlights.length > 0 && (
+                  <dl className="slide-highlights">
+                    {slide.highlights.map((h) => (
+                      <div key={h.label}>
+                        <dt>{h.label}</dt>
+                        <dd>{h.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </div>
 
               {/* RIGHT VISUAL / 3D HERO STAGE */}

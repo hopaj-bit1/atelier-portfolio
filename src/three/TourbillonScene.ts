@@ -21,34 +21,36 @@ export interface WatchPoseTarget {
   explode: number; // 0 = assembled, 1 = fully exploded along Z
 }
 
-function createSunrayDialTexture(baseColor: string, accentColor: string): THREE.CanvasTexture {
-  const size = 1024;
+function createSunrayDialTexture(baseColor: string, accentColor: string, size = 1024): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const cx = size / 2;
-  const cy = size / 2;
+  const scale = size / 1024;
+  ctx.scale(scale, scale);
+  const cx = 512;
+  const cy = 512;
 
   // Radial silk sunray gradient
-  const grad = ctx.createRadialGradient(cx - 110, cy - 130, 30, cx, cy, size * 0.52);
+  const grad = ctx.createRadialGradient(cx - 110, cy - 130, 30, cx, cy, 532);
   grad.addColorStop(0, '#FFFFFF');
   grad.addColorStop(0.28, baseColor);
   grad.addColorStop(1, baseColor);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, 1024, 1024);
 
   // Subtle metallic sunray brush strokes radiating from center
   ctx.save();
   ctx.translate(cx, cy);
-  for (let i = 0; i < 360; i++) {
-    const angle = (i / 360) * Math.PI * 2;
+  const rays = size >= 1024 ? 360 : 180;
+  for (let i = 0; i < rays; i++) {
+    const angle = (i / rays) * Math.PI * 2;
     const alpha = 0.015 + 0.025 * Math.abs(Math.sin(angle * 2 + 0.5));
     ctx.strokeStyle = i % 2 === 0 ? `rgba(255,255,255,${alpha * 1.4})` : `rgba(120,88,52,${alpha})`;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(angle) * size * 0.52, Math.sin(angle) * size * 0.52);
+    ctx.lineTo(Math.cos(angle) * 532, Math.sin(angle) * 532);
     ctx.stroke();
   }
   ctx.restore();
@@ -348,8 +350,8 @@ export class TourbillonScene {
   private dustPoints!: THREE.Points;
 
   // Swappable PBR materials
-  private alloyMat!: THREE.MeshPhysicalMaterial;
-  private alloyPolishedMat!: THREE.MeshPhysicalMaterial;
+  private alloyMat!: THREE.MeshStandardMaterial;
+  private alloyPolishedMat!: THREE.MeshStandardMaterial;
   private dialMat!: THREE.MeshStandardMaterial;
   private strapMat!: THREE.MeshStandardMaterial;
   private dialTex: THREE.CanvasTexture | null = null;
@@ -405,7 +407,7 @@ export class TourbillonScene {
       alpha: true,
       powerPreference: this.isMobile ? 'default' : 'high-performance',
     });
-    const maxDpr = this.isMobile ? 1.35 : 1.75;
+    const maxDpr = this.isMobile ? 1.2 : 1.75;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(width, height);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -481,29 +483,44 @@ export class TourbillonScene {
   }
 
   private buildMaterials(cfg: WatchVisualConfig) {
-    const brushBump = createBrushedMetalBump();
+    const brushBump = this.isMobile ? null : createBrushedMetalBump();
 
-    this.alloyMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(cfg.alloyColor),
-      metalness: cfg.alloyMetalness,
-      roughness: cfg.alloyRoughness,
-      bumpMap: brushBump,
-      bumpScale: 0.004,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 1.35,
-    });
+    this.alloyMat = this.isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color(cfg.alloyColor),
+          metalness: cfg.alloyMetalness,
+          roughness: cfg.alloyRoughness,
+          envMapIntensity: 1.45,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(cfg.alloyColor),
+          metalness: cfg.alloyMetalness,
+          roughness: cfg.alloyRoughness,
+          bumpMap: brushBump,
+          bumpScale: 0.004,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.18,
+          envMapIntensity: 1.35,
+        });
 
-    this.alloyPolishedMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(cfg.alloyColor),
-      metalness: 0.98,
-      roughness: Math.max(0.08, cfg.alloyRoughness - 0.1),
-      clearcoat: 0.6,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.55,
-    });
+    this.alloyPolishedMat = this.isMobile
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color(cfg.alloyColor),
+          metalness: 0.98,
+          roughness: Math.max(0.08, cfg.alloyRoughness - 0.1),
+          envMapIntensity: 1.65,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(cfg.alloyColor),
+          metalness: 0.98,
+          roughness: Math.max(0.08, cfg.alloyRoughness - 0.1),
+          clearcoat: 0.6,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: 1.55,
+        });
 
-    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent);
+    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent, this.isMobile ? 512 : 1024);
+    this.dialTex.anisotropy = this.isMobile ? 2 : 8;
     this.dialMat = new THREE.MeshStandardMaterial({
       map: this.dialTex,
       roughness: 0.36,
@@ -526,42 +543,48 @@ export class TourbillonScene {
   }
 
   private buildWatchGeometry() {
-    const steelMat = new THREE.MeshPhysicalMaterial({
+    const steelMat = new THREE.MeshStandardMaterial({
       color: '#EAE5DD',
       metalness: 0.95,
       roughness: 0.14,
       envMapIntensity: 1.4,
     });
 
-    const brassGearMat = new THREE.MeshPhysicalMaterial({
+    const brassGearMat = new THREE.MeshStandardMaterial({
       color: '#D9AE62',
       metalness: 0.94,
       roughness: 0.22,
       envMapIntensity: 1.45,
     });
 
-    const amberGoldMat = new THREE.MeshPhysicalMaterial({
+    const amberGoldMat = new THREE.MeshStandardMaterial({
       color: '#CE814B',
       metalness: 0.94,
       roughness: 0.18,
       envMapIntensity: 1.5,
     });
 
-    const rubyMat = new THREE.MeshPhysicalMaterial({
-      color: '#B5382A',
-      emissive: '#4A0F0A',
-      emissiveIntensity: 0.45,
-      metalness: 0.05,
-      roughness: 0.08,
-      transmission: 0.55,
-      ior: 1.77,
+    const rubyMat = new THREE.MeshStandardMaterial({
+      color: '#B8382A',
+      emissive: '#58120B',
+      emissiveIntensity: 0.55,
+      metalness: 0.15,
+      roughness: 0.12,
+      envMapIntensity: 1.4,
     });
 
-    const movementPlateMat = new THREE.MeshPhysicalMaterial({
+    const movementPlateMat = new THREE.MeshStandardMaterial({
       color: '#C7A977',
-      metalness: 0.82,
-      roughness: 0.34,
-      envMapIntensity: 1.15,
+      metalness: 0.84,
+      roughness: 0.32,
+      envMapIntensity: 1.2,
+    });
+
+    const recessDarkGoldMat = new THREE.MeshStandardMaterial({
+      color: '#6E5332',
+      metalness: 0.78,
+      roughness: 0.42,
+      envMapIntensity: 1.0,
     });
 
     // =========================================================================
@@ -783,6 +806,23 @@ export class TourbillonScene {
     );
     plateMesh.position.z = -0.16;
     this.layerMovement.add(plateMesh);
+
+    // Solid machined rear movement backplate closing the tourbillon aperture from behind (ZERO see-through hole!)
+    const solidBackPlate = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.41, 1.41, 0.04, radialSegs),
+      movementPlateMat
+    );
+    solidBackPlate.rotation.x = Math.PI / 2;
+    solidBackPlate.position.z = -0.175;
+    this.layerMovement.add(solidBackPlate);
+
+    // Deep recessed bronze-gold chamber floor directly behind the spinning tourbillon so it contrasts crisply from the front
+    const tourbFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(0.39, 36),
+      recessDarkGoldMat
+    );
+    tourbFloor.position.set(0, -0.54, -0.145);
+    this.layerMovement.add(tourbFloor);
 
     // Meshing precision golden gears
     this.gearMain = new THREE.Mesh(createGearGeometry(0.24, 0.62, 32, 0.06, 0.045), brassGearMat);
@@ -1043,8 +1083,8 @@ export class TourbillonScene {
   }
 
   private buildAmbientDust() {
-    const count = 42;
-    const positions = new Float32Array(count * 3);
+    const count = this.isMobile ? 0 : 32;
+    const positions = new Float32Array(Math.max(count, 1) * 3);
     for (let i = 0; i < count; i++) {
       positions[i * 3 + 0] = (Math.random() - 0.5) * 8.5;
       positions[i * 3 + 1] = (Math.random() - 0.5) * 6.5;
@@ -1056,10 +1096,11 @@ export class TourbillonScene {
       color: '#CFA163',
       size: 0.042,
       transparent: true,
-      opacity: 0.32,
+      opacity: count > 0 ? 0.32 : 0.0,
       depthWrite: false,
     });
     this.dustPoints = new THREE.Points(geo, mat);
+    this.dustPoints.visible = count > 0;
     this.scene.add(this.dustPoints);
   }
 
@@ -1084,7 +1125,8 @@ export class TourbillonScene {
     this.alloyPolishedMat.roughness = Math.max(0.08, cfg.alloyRoughness - 0.1);
 
     if (this.dialTex) this.dialTex.dispose();
-    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent);
+    this.dialTex = createSunrayDialTexture(cfg.dialColor, cfg.dialAccent, this.isMobile ? 512 : 1024);
+    this.dialTex.anisotropy = this.isMobile ? 2 : 8;
     this.dialMat.map = this.dialTex;
     this.dialMat.needsUpdate = true;
 

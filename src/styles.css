@@ -815,31 +815,55 @@ html[data-theme='ivory'] .photo-showcase-frame {
     overflow-x: hidden;
   }
 
+  .deck-header {
+    position: sticky;
+    top: 0;
+  }
+
+  .deck-pager {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   .brand-caption,
   .edge-flip {
     display: none;
   }
 
   .deck-stage {
-    padding: 24px 0;
+    padding: 18px 0 24px;
+    align-items: flex-start;
   }
 
   .slide-grid {
     grid-template-columns: 1fr;
-    gap: 28px;
+    gap: 20px;
+  }
+
+  /* On mobile/tablet, show the 3D watch / luxury visual FIRST above the fold! */
+  .slide-visual {
+    order: -1;
   }
 
   .slide-copy {
     max-width: none;
+    gap: 14px;
   }
 
   .watch-3d-frame {
-    height: 380px;
+    height: 315px;
+  }
+
+  .photo-showcase-frame {
+    max-height: 46vh;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
   }
 
   .pager-row {
+    min-height: 56px;
     grid-template-columns: auto 1fr auto;
-    gap: 10px;
+    gap: 8px;
   }
 
   .pager-target {
@@ -848,27 +872,84 @@ html[data-theme='ivory'] .photo-showcase-frame {
 }
 
 @media (max-width: 768px) {
+  .deck-wrap {
+    padding-inline: 16px;
+  }
+
   .header-row {
+    min-height: 54px;
     flex-wrap: wrap;
-    padding-block: 12px;
+    padding-top: 8px;
+    padding-bottom: 0;
+    gap: 8px;
+  }
+
+  .brand-word {
+    font-size: 1.25rem;
+    letter-spacing: 0.18em;
+  }
+
+  .theme-pill {
+    min-height: 28px;
+    padding: 3px 9px;
+    font-size: 0.74rem;
   }
 
   .slide-tabs {
     order: 3;
     width: 100%;
     justify-content: space-between;
-    gap: 8px;
+    gap: 4px;
     border-top: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .slide-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .slide-tab {
-    padding: 12px 2px;
-    font-size: 0.82rem;
+    padding: 10px 4px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .tab-num {
+    display: none;
+  }
+
+  .slide-title {
+    font-size: clamp(1.75rem, 7vw, 2.25rem);
+  }
+
+  .slide-desc {
+    font-size: 0.9rem;
+    line-height: 1.55;
+  }
+
+  .finish-pill,
+  .chip-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 0.78rem;
   }
 
   .slide-highlights {
     grid-template-columns: 1fr;
     gap: 10px;
+    padding-top: 14px;
+  }
+
+  .pager-side {
+    min-height: 44px;
+    padding: 6px 10px;
+    font-size: 0.84rem;
+  }
+
+  .drag-hint {
+    font-size: 0.72rem;
+    bottom: 4px;
   }
 }
 
