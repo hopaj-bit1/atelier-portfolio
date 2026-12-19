@@ -145,12 +145,12 @@ export function App() {
 
   const watchPose: WatchPoseTarget = useMemo(
     () => ({
-      rotX: watchExploded ? 0.24 : 0.14,
-      rotY: watchViewBack ? Math.PI - 0.28 : watchExploded ? -0.58 : -0.32,
-      rotZ: watchExploded ? -0.05 : -0.04,
+      rotX: watchExploded ? 0.24 : 0.12,
+      rotY: watchViewBack ? Math.PI - 0.28 : watchExploded ? -0.58 : -0.24,
+      rotZ: watchExploded ? -0.05 : -0.03,
       posX: 0,
       posY: 0,
-      camZ: watchExploded ? 7.9 : 5.85,
+      camZ: watchExploded ? 8.4 : 6.75,
       explode: watchExploded ? 0.84 : 0,
     }),
     [watchExploded, watchViewBack]

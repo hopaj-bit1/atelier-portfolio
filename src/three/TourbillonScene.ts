@@ -720,12 +720,12 @@ export class TourbillonScene {
       this.layerCase.add(lug);
     }
 
-    // Interactive fluted winding crown at 3 o'clock + warm amber cabochon (drag to set watch time!)
+    // Interactive fluted winding crown at 3 o'clock seated flush against case flank (no separation!)
     this.crownGroup = new THREE.Group();
-    this.crownGroup.position.set(1.78, 0, 0.0);
-    const crownTube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.24, 24), this.alloyMat);
+    this.crownGroup.position.set(1.72, 0, 0.0);
+    const crownTube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.34, 24), this.alloyMat);
     crownTube.rotation.z = Math.PI / 2;
-    crownTube.position.x = -0.02;
+    crownTube.position.x = -0.06;
     this.crownGroup.add(crownTube);
 
     const crownBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.23, 0.22, 32), this.alloyPolishedMat);
@@ -1302,15 +1302,14 @@ export class TourbillonScene {
     this.layerBezel.position.z = 1.32 * ex;
     this.layerCrystal.position.z = 1.84 * ex;
 
-    // Smooth crown pull-out, spin, and interactive time setting
+    // Smooth crown spin and interactive time setting (crown stays flush on the case)
     const crownDamp = this.reducedMotion ? 1.0 : 1 - Math.exp(-12.0 * dt);
-    const targetPull = this.isWindingCrown ? 0.085 : 0.0;
-    this.crownPull = THREE.MathUtils.lerp(this.crownPull, targetPull, crownDamp);
+    this.crownPull = 0;
     this.crownSpin = THREE.MathUtils.lerp(this.crownSpin, this.crownSpinTarget, crownDamp);
     this.smoothTimeMinutes = THREE.MathUtils.lerp(this.smoothTimeMinutes, this.timeOffsetMinutes, crownDamp);
 
     if (this.crownGroup) {
-      this.crownGroup.position.x = 1.78 + this.crownPull;
+      this.crownGroup.position.x = 1.72;
       this.crownGroup.rotation.x = this.crownSpin;
     }
 
