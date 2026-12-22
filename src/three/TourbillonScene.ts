@@ -728,18 +728,18 @@ export class TourbillonScene {
     crownTube.position.x = -0.06;
     this.crownGroup.add(crownTube);
 
-    const crownBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.23, 0.22, 32), this.alloyPolishedMat);
+    const crownBody = new THREE.Mesh(new THREE.CylinderGeometry(0.222, 0.215, 0.22, 32), this.alloyMat);
     crownBody.rotation.z = Math.PI / 2;
     crownBody.position.x = 0.09;
     this.crownGroup.add(crownBody);
 
-    // Fluted ridges around crown
-    const ridgeCount = this.isMobile ? 14 : 18;
-    const ridgeGeo = new THREE.BoxGeometry(0.21, 0.024, 0.032);
+    // Deeply sculpted fluted ridges around crown (crisp gear-like silhouette from every angle!)
+    const ridgeCount = this.isMobile ? 16 : 20;
+    const ridgeGeo = new THREE.BoxGeometry(0.216, 0.044, 0.030);
     for (let i = 0; i < ridgeCount; i++) {
       const a = (i / ridgeCount) * Math.PI * 2;
       const ridge = new THREE.Mesh(ridgeGeo, this.alloyPolishedMat);
-      ridge.position.set(0.09, Math.cos(a) * 0.24, Math.sin(a) * 0.24);
+      ridge.position.set(0.09, Math.cos(a) * 0.234, Math.sin(a) * 0.234);
       ridge.rotation.x = a;
       this.crownGroup.add(ridge);
     }
